@@ -1,0 +1,56 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/gateway/Dockerfile
+    environment:
+      HTTP_ADDR: ":8080"
+      ORDERS_URL: http://orders:8081
+      PAYMENTS_URL: http://payments:8082
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - orders
+      - payments
+
+  orders:
+    restart: on-failure
+    build:
+      context: .
+      dockerfile: docker/orders/Dockerfile
+    environment:
+      HTTP_ADDR: ":8081"
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/orders?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      - postgres
+      - kafka
+
+  payments:
+    restart: on-failure
+    build:
+      context: .
+      dockerfile: docker/payments/Dockerfile
+    environment:
+      HTTP_ADDR: ":8082"
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/payments?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      - postgres
+      - kafka
+
+  postgres:
+    build: ./docker/postgres
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+  kafka:
+    build: ./docker/kafka
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+volumes:
+  postgres_data:
+  kafka_data:
