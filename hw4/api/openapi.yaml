@@ -1,0 +1,334 @@
+openapi: 3.0.3
+info:
+  title: ВышМаркет
+  version: '0.1.0'
+  description: Публичный HTTP API Gateway для счетов и заказов. Суммы указаны в копейках.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Payments
+    description: Счёт пользователя
+  - name: Orders
+    description: Заказы и статусы оплаты
+
+paths:
+  /api/accounts:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      operationId: createAccount
+      tags: [Payments]
+      summary: Создать счёт с нулевым балансом
+      responses:
+        '201':
+          description: Счёт создан с нулевым балансом.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example:
+                user_id: demo
+                balance_minor: 0
+                created_at: '2026-12-16T12:00:00Z'
+                updated_at: '2026-12-16T12:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/AccountExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+  /api/accounts/top-ups:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      operationId: topUpAccount
+      tags: [Payments]
+      summary: Пополнить счёт
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopUpRequest'
+            example:
+              amount_minor: 10000
+      responses:
+        '200':
+          $ref: '#/components/responses/AccountOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+  /api/accounts/balance:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: getBalance
+      tags: [Payments]
+      summary: Узнать баланс счёта
+      responses:
+        '200':
+          $ref: '#/components/responses/AccountOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+  /api/orders:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      operationId: createOrder
+      tags: [Orders]
+      summary: Создать заказ и поставить оплату в очередь
+      description: Итог оплаты можно получить отдельным запросом по ID заказа.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+            example:
+              amount_minor: 8000
+              description: Подарок
+      responses:
+        '201':
+          description: Заказ сохранён со статусом NEW.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              example:
+                id: 550e8400-e29b-41d4-a716-446655440000
+                user_id: demo
+                amount_minor: 8000
+                description: Подарок
+                status: NEW
+                created_at: '2026-12-16T12:00:00Z'
+                updated_at: '2026-12-16T12:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    get:
+      operationId: listOrders
+      tags: [Orders]
+      summary: Получить заказы пользователя
+      responses:
+        '200':
+          description: Список заказов от новых к старым. Для пользователя без заказов возвращается пустой массив.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+  /api/orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - name: id
+        in: path
+        required: true
+        description: ID заказа из ответа на POST /api/orders.
+        schema:
+          type: string
+          format: uuid
+        example: 550e8400-e29b-41d4-a716-446655440000
+    get:
+      operationId: getOrder
+      tags: [Orders]
+      summary: Получить заказ и статус оплаты
+      responses:
+        '200':
+          description: Заказ и его текущий статус.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/OrderNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+
+components:
+  parameters:
+    UserId:
+      name: X-User-Id
+      in: header
+      required: true
+      description: Идентификатор пользователя. При ручной проверке задаётся клиентом.
+      schema:
+        type: string
+        minLength: 1
+      example: demo
+  schemas:
+    PositiveAmount:
+      type: integer
+      format: int64
+      minimum: 1
+      description: Положительная сумма в копейках.
+    TopUpRequest:
+      type: object
+      required: [amount_minor]
+      additionalProperties: false
+      properties:
+        amount_minor:
+          $ref: '#/components/schemas/PositiveAmount'
+    CreateOrderRequest:
+      type: object
+      required: [amount_minor]
+      additionalProperties: false
+      properties:
+        amount_minor:
+          $ref: '#/components/schemas/PositiveAmount'
+        description:
+          type: string
+          description: Описание заказа.
+    Account:
+      type: object
+      required: [user_id, balance_minor, created_at, updated_at]
+      properties:
+        user_id:
+          type: string
+        balance_minor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Текущий баланс в копейках.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Order:
+      type: object
+      required: [id, user_id, amount_minor, description, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+        amount_minor:
+          $ref: '#/components/schemas/PositiveAmount'
+        description:
+          type: string
+        status:
+          type: string
+          enum: [NEW, FINISHED, CANCELLED]
+          description: NEW — оплата ожидается. FINISHED — оплачено. CANCELLED — оплата отклонена.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+  responses:
+    AccountOk:
+      description: Счёт с текущим балансом.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Account'
+    BadRequest:
+      description: Отсутствует X-User-Id или некорректны параметры либо JSON.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AccountNotFound:
+      description: Счёт пользователя ещё не создан.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: счёт не найден
+    AccountExists:
+      description: У пользователя уже есть счёт.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: счёт уже существует
+    OrderNotFound:
+      description: Заказ с этим ID отсутствует у пользователя.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: заказ не найден
+    BodyTooLarge:
+      description: Тело запроса превышает 1 МиБ.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Внутренняя ошибка сервиса.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadGateway:
+      description: Gateway не смог обратиться к сервису.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    GatewayTimeout:
+      description: Сервис не ответил Gateway вовремя.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
